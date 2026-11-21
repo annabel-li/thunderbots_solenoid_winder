@@ -9,7 +9,7 @@ const int LOADCELL_CLK_PIN = 26; //clk pin
 const unsigned long INPUT_TIMEOUT_MS  = 20*1000; //20 seconds 
 const int MAX_SAMPLES = 10; 
 const int SAMPLES_PER_POINT = 10; //n readings per weight
-const int SETTLE_TIME = 2*1000; //2 seconds  
+const int SETTLE_TIME = 5*1000; //2 seconds  
 
 double CALIBRATION_FACTOR = 0.0; 
 
@@ -27,6 +27,7 @@ void setup() {
 
   //initiate the load cell 
   scale.begin(LOADCELL_DOUT_PIN, LOADCELL_CLK_PIN);
+  delay(5000); //delay to open the serial monitor. 
 
   if (MODE == RUN) {
     if (CALIBRATION_FACTOR == 0.0) {
@@ -52,32 +53,15 @@ bool readLine(String &out, unsigned long timeoutMs) {
   return false;   // timed out
 }
 
-/*
-float parsedNum; 
-
-bool numberDetected(double &userInput, unsigned long timeoutMs) {
-  char** msgType; 
-  if (readLine(&userInput, timeoutMs)) {
-    parsedNum = strtof(&userInput, msgType); 
-    if (msgType == "str" && parsedNum == 0.0) {
-      Serial.println("No numerical input detected."); 
-      return false; 
-    }
-    return true; 
-  }
-  return false; 
-}
-*/
-
 // Returns true and fills 'value' if 'text' is a positive number like "250" or "12.5"
 bool parseWeight(const String &text, double &value) {
-  char *end;                                    // strtod points this at the first character it couldn't use
+  char *end;                                   
   double parsed = strtod(text.c_str(), &end);
 
   if (end == text.c_str() || *end != '\0') {    // nothing converted, or junk after the number ("12abc")
     return false;
   }
-  if (parsed <= 0) {                            // reject 0 and negatives
+  if (parsed <= 0) { // reject 0 and negatives
     return false;
   }
   value = parsed;
@@ -119,14 +103,18 @@ bool runCalibration() {
     return false;                          // try again
   }
 
+  Serial.println(); 
   Serial.println("Remove all weight from the sensor, then press Enter."); 
   if (!readLine(userLine, INPUT_TIMEOUT_MS)) {
     Serial.println("Timed out. Calibration cancelled.");
     return false;
   }
   tareScale(); 
+  delay(2000); 
   Serial.println("Hang a weight, then type its value (any unit, e.g. grams).");
+  delay(800); 
   Serial.println("At any time, type 'cancel', 'undo', or 'done'."); 
+  Serial.println(); 
 
   while(true) {
 
@@ -136,8 +124,10 @@ bool runCalibration() {
       return true; 
     }
 
+    Serial.println("=============================="); 
     Serial.print("Weight #"); 
-    Serial.print(nWeights); 
+    Serial.print(nWeights+1); 
+    Serial.println(":"); 
 
     //Make sure the user is still present 
     if (!readLine(userLine, INPUT_TIMEOUT_MS)) {
@@ -154,6 +144,8 @@ bool runCalibration() {
     //check if the user has typed 'undo' 
     if (userLine.equalsIgnoreCase("undo")) {
       if (nWeights > 0) {
+        readings[nWeights] = 0.0; 
+        knownWeights[nWeights] = 0.0; 
         nWeights--;
         Serial.println("Removed the last data point.");
       } else {
@@ -178,21 +170,31 @@ bool runCalibration() {
     //if the user input a number 
     if (parseWeight(userLine, knownWeight)) {
 
+      Serial.print("Entered weight: "); 
+      Serial.println(knownWeight); 
+      delay(800); 
+
       Serial.println("Hold still."); 
       delay(SETTLE_TIME); 
       reading = scale.get_units(SAMPLES_PER_POINT);
       Serial.print("Reading = ");  
       Serial.println(reading); 
+      delay(500); 
       Serial.print("Reading/weight = "); 
       Serial.println(reading/knownWeight); 
+      delay(500); 
 
       knownWeights[nWeights] = knownWeight; 
       readings[nWeights] = reading; 
       nWeights++; 
+      Serial.println(); 
+
+      delay(1000); 
 
     }
+
     else {
-      Serial.println("Enter a positive number, or 'cancel', 'undo', 'done'.");
+      Serial.println("Enter a positive number, or undo, cancel, or done."); 
     }
 
   }
@@ -211,12 +213,17 @@ void runTest() {
 
 void loop() {
 
-  if (MODE == CALIBRATE) {
-    runCalibration();   
-  }
+  static bool calibrationDone = false;
 
-  else {
-    runTest();
+  if (MODE == CALIBRATE) {
+    if (!calibrationDone) {
+      calibrationDone = runCalibration();   // true = finished, so never call it again
+    }
+
+    else {
+      runTest();
+    }
+
   }
 
 }
