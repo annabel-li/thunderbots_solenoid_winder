@@ -11,12 +11,12 @@ const int MAX_SAMPLES = 10;
 const int SAMPLES_PER_POINT = 10; //n readings per weight
 const int SETTLE_TIME = 5*1000; //2 seconds  
 
-double CALIBRATION_FACTOR = 0.0; 
+double CALIBRATION_FACTOR = 12.0; 
 
 HX711 scale;
 
 enum Mode { CALIBRATE, RUN };
-const Mode MODE = CALIBRATE;
+const Mode MODE = RUN;
 
 void setup() {
   Serial.begin(115200);
@@ -124,6 +124,7 @@ bool runCalibration() {
       return true; 
     }
 
+    while (Serial.available()) Serial.read();   // discard anything typed during the delays
     Serial.println("=============================="); 
     Serial.print("Weight #"); 
     Serial.print(nWeights+1); 
@@ -144,9 +145,9 @@ bool runCalibration() {
     //check if the user has typed 'undo' 
     if (userLine.equalsIgnoreCase("undo")) {
       if (nWeights > 0) {
+        nWeights--;
         readings[nWeights] = 0.0; 
         knownWeights[nWeights] = 0.0; 
-        nWeights--;
         Serial.println("Removed the last data point.");
       } else {
         Serial.println("Nothing to undo.");
@@ -219,11 +220,9 @@ void loop() {
     if (!calibrationDone) {
       calibrationDone = runCalibration();   // true = finished, so never call it again
     }
-
-    else {
+  }
+  else {
       runTest();
-    }
-
   }
 
 }
