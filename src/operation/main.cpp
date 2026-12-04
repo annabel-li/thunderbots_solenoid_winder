@@ -8,10 +8,10 @@ const byte LEFTPIN = 14;
 const byte RIGHTPIN = 2;
 const byte BACKPIN = 3;
 const byte ENTERPIN = 4;
-const byte LEADPIN = 5;
-const byte LEADDIRPIN = 6;
-const byte CHUCKPIN = 7;
-const byte CHUCKDIRPIN = 8;
+const byte LEADPIN = 7;
+const byte LEADDIRPIN = 8;
+const byte CHUCKPIN = 5;
+const byte CHUCKDIRPIN = 6;
 const byte MS1 = 9;
 const byte MS2 = 10;
 const byte MS3 = 11;
@@ -32,10 +32,16 @@ byte program_state_last = 0;
 
 int rawCount = 0;
 int totalCount = 0;
-int cSpeed = 300; //ms of step pulse for chuck
-int lSpeed = 100; //ms of step pulse for lead
-int cOffset = 1200 - 2*cSpeed;
-int lOffset = 400 - 2*lSpeed;
+//int cSpeed = 300; //ms of step pulse for chuck
+//int lSpeed = 100; //ms of step pulse for lead
+//int cOffset = 1200 - 2*cSpeed;
+//int lOffset = 400 - 2*lSpeed;
+
+int lSpeed = 300;
+int lOffset = 1200 - 2*lSpeed;
+int cSpeed = 100; 
+int cOffset = 400 - 2*cSpeed; 
+
 byte followerStepIndex = 0;
 byte wireGaugeRatio = 5;
 
@@ -152,12 +158,11 @@ Cmd readCommand()
   return CMD_NONE;
 }
 
-// Winds totalLayers layers, reversing the lead motor at the end of each layer.
+const unsigned long LAYER_TIME_MS = 1000;   // how long each layer runs before the lead reverses
+
 void autoWind()
 {
-  // wire diameter d is the global set in setup()
-  const int    turnsPerLayer    = (int)(WINDING_LENGTH_MM / d);   // 32 / 0.914 = 35 turns
-  const double leadPerChuckStep = d / LEAD_MM_PER_REV;            // lead steps per chuck step (about 0.36)
+  const double leadPerChuckStep = d / LEAD_MM_PER_REV;
 
   byte leadDir = FIRST_LAYER_DIR;
   digitalWrite(CHUCKDIRPIN, HIGH);
@@ -167,50 +172,45 @@ void autoWind()
   for (int layer = 1; layer <= totalLayers; layer++)
   {
     digitalWrite(LEADDIRPIN, leadDir);
-    long chuckDone = 0;   // chuck steps taken in this layer
-    long leadDone  = 0;   // lead steps taken in this layer
+    long chuckDone = 0;
+    long leadDone  = 0;
+    unsigned long layerStart = millis();
 
-    for (int turn = 1; turn <= turnsPerLayer; turn++)
+    while (millis() - layerStart < LAYER_TIME_MS)
     {
-      for (long i = 0; i < STEPS_PER_REV; i++)
-      {
-        // --- check for stop / pause ---
-        Cmd c = readCommand();
-        if (c == CMD_STOP || digitalRead(BACKPIN) == LOW) {
-          Serial.println("Stopped.");
-          return;
-        }
-        if (c == CMD_PAUSE) {
-          Serial.println("Paused. Type resume or stop.");
-          while (true) {
-            Cmd p = readCommand();
-            if (p == CMD_RESUME) { Serial.println("Resumed."); break; }
-            if (p == CMD_STOP || digitalRead(BACKPIN) == LOW) {
-              Serial.println("Stopped.");
-              return;
-            }
+      Cmd c = readCommand();
+      if (c == CMD_STOP || digitalRead(BACKPIN) == LOW) {
+        Serial.println("Stopped.");
+        return;
+      }
+      if (c == CMD_PAUSE) {
+        unsigned long pausedAt = millis();
+        Serial.println("Paused. Type resume or stop.");
+        while (true) {
+          Cmd p = readCommand();
+          if (p == CMD_RESUME) { Serial.println("Resumed."); break; }
+          if (p == CMD_STOP || digitalRead(BACKPIN) == LOW) {
+            Serial.println("Stopped.");
+            return;
           }
         }
-
-        // --- one chuck step ---
-        step(CHUCKPIN, cSpeed, cOffset);
-        chuckDone++;
-
-        // keep the lead exactly in step with the chuck: add whatever lead steps are now due
-        long leadWanted = (long)(chuckDone * leadPerChuckStep);
-        while (leadDone < leadWanted) {
-          step(LEADPIN, lSpeed, lOffset);
-          leadDone++;
-        }
+        layerStart += millis() - pausedAt;   // don't count the time spent paused
       }
 
-      Serial.print("Layer ");
-      Serial.print(layer);
-      Serial.print(", turn ");
-      Serial.println(turn);
+      step(CHUCKPIN, cSpeed, cOffset);
+      chuckDone++;
+
+      long leadWanted = (long)(chuckDone * leadPerChuckStep);
+      while (leadDone < leadWanted) {
+        step(LEADPIN, lSpeed, lOffset);
+        leadDone++;
+      }
     }
 
-    // end of layer: reverse the lead direction
+    Serial.print("Layer ");
+    Serial.print(layer);
+    Serial.println(" done");
+
     leadDir = (leadDir == HIGH) ? LOW : HIGH;
   }
 
