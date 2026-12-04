@@ -6,12 +6,12 @@
 // HX711 circuit wiring
 const int LOADCELL_DOUT_PIN = 25; //data pin
 const int LOADCELL_CLK_PIN = 26; //clk pin 
-const unsigned long INPUT_TIMEOUT_MS  = 20*1000; //20 seconds 
+const unsigned long INPUT_TIMEOUT_MS  = 60*1000; //1min 
 const int MAX_SAMPLES = 10; 
 const int SAMPLES_PER_POINT = 10; //n readings per weight
 const int SETTLE_TIME = 5*1000; //2 seconds  
 
-double CALIBRATION_FACTOR = 12.0; 
+double CALIBRATION_FACTOR = 421.1789; 
 
 HX711 scale;
 
