@@ -1,8 +1,9 @@
 import serial
+from datetime import datetime
 
-PORT = "/dev/cu.usbserial-110"   # change this to your port
+PORT = "/dev/cu.usbserial-1130"   # change this to your port
 BAUD = 115200                     # must match Serial.begin() on the ESP32
-OUT = "tension_log.csv"
+OUT = datetime.now().strftime("tension_log_%Y-%m-%d_%H-%M-%S.csv")
 
 with serial.Serial(PORT, BAUD, timeout=1) as ser, open(OUT, "w") as f:
     print("Logging... press Ctrl+C to stop")

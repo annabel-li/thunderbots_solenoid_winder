@@ -46,6 +46,11 @@ byte followerStepIndex = 0;
 byte wireGaugeRatio = 5;
 
 
+//added after flipping the motors: 
+long jogChuckSteps = 0, jogLeadSteps = 0;
+//--------------
+
+
 double l, P0, d, n, wrwl, NT, lT, nl;
 
 struct calcOut {
@@ -108,12 +113,12 @@ void step(byte pin, int ms, int offset){
 // ---------------------------------------------------------------------------
 
 // ---- automatic winding settings ----
-const double LEAD_MM_PER_REV   = 2.54;   // lead screw travel per screw revolution (check by measuring!)
+const double LEAD_MM_PER_REV   = 25.00;   // lead screw travel per screw revolution. 10mm seems to be ok? 
 const long   STEPS_PER_REV     = 3200;   // 200 steps x 16 microsteps (same for both motors)
 const double WINDING_LENGTH_MM = 32.0;   // width of the winding area on the bobbin
 const byte   FIRST_LAYER_DIR   = HIGH;   // lead direction for layer 1 (flip to LOW if it goes the wrong way)
 float lastShownTurns = -1;
-int totalLayers = 2;                     // change with the "layers N" command
+int totalLayers = 10;                     // change with the "layers N" command
 
 // ---- serial commands ----
 enum Cmd { CMD_NONE, CMD_START, CMD_STOP, CMD_PAUSE, CMD_RESUME };
@@ -158,7 +163,7 @@ Cmd readCommand()
   return CMD_NONE;
 }
 
-const unsigned long LAYER_TIME_MS = 1000;   // how long each layer runs before the lead reverses
+const unsigned long LAYER_TIME_MS = 20*1000;   // how long each layer runs before the lead reverses
 
 void autoWind()
 {
@@ -207,9 +212,12 @@ void autoWind()
       }
     }
 
-    Serial.print("Layer ");
-    Serial.print(layer);
-    Serial.println(" done");
+  Serial.print("Layer ");
+  Serial.print(layer);
+  Serial.print(" done after ");
+  Serial.print(millis() - layerStart);
+  Serial.print(" ms, chuck steps = ");
+  Serial.println(chuckDone);
 
     leadDir = (leadDir == HIGH) ? LOW : HIGH;
   }
@@ -272,25 +280,23 @@ void loop()
       if(move_state == 1) digitalWrite(LEADDIRPIN,LOW);
       if(move_state == 2) digitalWrite(LEADDIRPIN,HIGH);
 
-      for(int i = 0; i < 50*wireGaugeRatio; i++){
-        if(followerStepIndex >= wireGaugeRatio){
-          step(LEADPIN,lSpeed, lOffset);
-          if(!ent_state) step(CHUCKPIN,cSpeed, cOffset);
-          followerStepIndex = 0;
-          
-        }
-        else{
-          step(LEADPIN,lSpeed, lOffset);
-        }
-        followerStepIndex++;
+      if(ent_state){
+        // ENTER held: move the director only
+        for(int i = 0; i < 50; i++) step(LEADPIN, lSpeed, lOffset);
       }
-      followerStepIndex = 0;
-      if(!ent_state) rawCount++;
-    }
-      
-    if(back_state){
-      rawCount = rawCount - 4;
-      delay(500);
+      else{
+        // bobbin turns; director advances one wire diameter per bobbin revolution
+        for(int i = 0; i < 250; i++){
+          step(CHUCKPIN, cSpeed, cOffset);
+          jogChuckSteps++;
+          long wanted = (long)(jogChuckSteps * (d / LEAD_MM_PER_REV));
+          while(jogLeadSteps < wanted){
+            step(LEADPIN, 5, 0);
+            jogLeadSteps++;
+          }
+        }
+        rawCount++;
+      }
     }
 
     float turns = (float)rawCount / 4.0;
